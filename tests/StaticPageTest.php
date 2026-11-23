@@ -280,6 +280,35 @@ class StaticPageTest extends PagesPluginTestCase
         $this->assertFileDoesNotExist($this->theme->getPath().'/content/static-pages-fr/about.htm');
     }
 
+    public function testRenameFileNameMovesNumericMetaKey()
+    {
+        $this->createStaticPage($this->theme, '/404', 'Not Found');
+        $this->createStaticPage($this->theme, '/404/help', 'Help', '404');
+
+        $page = Page::load($this->theme, '404');
+        $page->renameFileName('not-found');
+        $page->save();
+
+        // The subpage stays nested under the renamed page
+        $pageList = new PageList($this->theme);
+        $this->assertEquals('not-found', $pageList->getPageParent(Page::load($this->theme, '404-help')));
+        $this->assertArrayHasKey('404-help', $pageList->getPageSubTree($page));
+    }
+
+    public function testRenameFileNameToNumericNameAndBack()
+    {
+        $page = Page::load($this->theme, 'about');
+        $page->renameFileName('2024');
+        $page->save();
+
+        $page = Page::load($this->theme, '2024');
+        $page->renameFileName('archive');
+        $page->save();
+
+        $pageList = new PageList($this->theme);
+        $this->assertEquals('archive', $pageList->getPageParent(Page::load($this->theme, 'about-team')));
+    }
+
     public function testFailedRenameKeepsLocaleMirror()
     {
         $page = Page::load($this->theme, 'about');

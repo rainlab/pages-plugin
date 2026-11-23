@@ -189,7 +189,8 @@ class PageList
             $result = [];
 
             foreach ($configPages as $fileName => $subpages) {
-                $key = ($fileName === $oldBaseFileName) ? $newBaseFileName : $fileName;
+                // All-digit file names are integer keys once the yaml is parsed.
+                $key = ((string) $fileName === (string) $oldBaseFileName) ? $newBaseFileName : $fileName;
                 $result[$key] = $iterator($subpages);
             }
 
