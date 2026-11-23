@@ -288,9 +288,6 @@ class Page extends ContentBase
 
         $this->renamedFromBaseFileName = $this->getBaseFileName();
 
-        // Move any locale mirror files while the old file name is still current.
-        $this->renameLocaleMirrors($this->fileName, $newFileName);
-
         // Setting the dirty fileName makes Halcyon rename the file on disk when saved.
         $this->fileName = $newFileName;
     }
@@ -303,6 +300,10 @@ class Page extends ContentBase
         if ($this->renamedFromBaseFileName !== null) {
             $pageList = new PageList($this->theme);
             $pageList->renameKey($this->renamedFromBaseFileName, $this->getBaseFileName());
+
+            // Locale mirrors follow only once the page file itself has been renamed.
+            $this->renameLocaleMirrors($this->getOriginal('fileName'), $this->fileName);
+
             $this->renamedFromBaseFileName = null;
         }
     }

@@ -280,6 +280,43 @@ class StaticPageTest extends PagesPluginTestCase
         $this->assertFileDoesNotExist($this->theme->getPath().'/content/static-pages-fr/about.htm');
     }
 
+    public function testFailedRenameKeepsLocaleMirror()
+    {
+        $page = Page::load($this->theme, 'about');
+        $page->renameFileName('company.htm');
+        $page->fill(['settings' => ['viewBag' => ['title' => '', 'url' => '/about']]]);
+
+        try {
+            $page->save();
+            $this->fail('Saving a page without a title should not pass validation.');
+        }
+        catch (\October\Rain\Halcyon\Exception\ModelException $ex) {
+        }
+
+        // Neither the page nor its translation moved
+        $this->assertFileExists($this->theme->getPath().'/content/static-pages/about.htm');
+        $this->assertFileExists($this->theme->getPath().'/content/static-pages-fr/about.htm');
+        $this->assertFileDoesNotExist($this->theme->getPath().'/content/static-pages-fr/company.htm');
+    }
+
+    public function testRenameOntoExistingPageKeepsLocaleMirror()
+    {
+        $page = Page::load($this->theme, 'about');
+        $page->renameFileName('index.htm');
+
+        try {
+            $page->save();
+            $this->fail('Renaming a page onto an existing file name should fail.');
+        }
+        catch (ValidationException $ex) {
+        }
+
+        // The translation stays with its own page instead of attaching to the other one
+        $this->assertFileExists($this->theme->getPath().'/content/static-pages-fr/about.htm');
+        $this->assertFileDoesNotExist($this->theme->getPath().'/content/static-pages-fr/index.htm');
+        $this->assertEquals('/', Page::load($this->theme, 'index')->getViewBag()->property('url'));
+    }
+
     public function testRenameFileNameNoOpWhenUnchanged()
     {
         $page = Page::load($this->theme, 'about');
