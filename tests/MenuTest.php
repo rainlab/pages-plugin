@@ -78,6 +78,52 @@ class MenuTest extends PagesPluginTestCase
         $menu->save();
     }
 
+    public function testEmptyMenuFileLoadsAsEmptyMenu()
+    {
+        File::put($this->theme->getPath().'/meta/menus/empty-menu.yaml', '');
+
+        $menu = Menu::load($this->theme, 'empty-menu.yaml');
+
+        $this->assertNotNull($menu);
+        $this->assertEquals('empty-menu', $menu->code);
+        $this->assertNull($menu->name);
+        $this->assertSame([], $menu->items);
+        $this->assertSame([], $menu->generateReferences($this->makeCmsPage()));
+    }
+
+    public function testEmptyMenuFileKeepsOtherMenusListed()
+    {
+        File::put($this->theme->getPath().'/meta/menus/empty-menu.yaml', "\n");
+
+        $codes = [];
+        foreach (Menu::listInTheme($this->theme, true) as $menu) {
+            $codes[] = $menu->code;
+        }
+
+        $this->assertContains('empty-menu', $codes);
+        $this->assertContains('main-menu', $codes);
+    }
+
+    public function testMenuFileWithoutNameIsInvalid()
+    {
+        File::put($this->theme->getPath().'/meta/menus/broken-menu.yaml', "items: {  }\n");
+
+        $this->expectException(SystemException::class);
+        $this->expectExceptionMessage('the name element is not found');
+
+        Menu::load($this->theme, 'broken-menu.yaml');
+    }
+
+    public function testMenuFileWithoutYamlMappingIsInvalid()
+    {
+        File::put($this->theme->getPath().'/meta/menus/broken-menu.yaml', "just some text\n");
+
+        $this->expectException(SystemException::class);
+        $this->expectExceptionMessage('the name element is not found');
+
+        Menu::load($this->theme, 'broken-menu.yaml');
+    }
+
     /**
      * makeCmsPage returns a host page for reference generation
      */

@@ -109,7 +109,12 @@ class Menu extends Meta
     {
         $parsedData = parent::parseContent();
 
-        if (!array_key_exists('name', $parsedData)) {
+        // An empty file loads as a menu without a name or items.
+        if ($parsedData === null && !strlen(trim((string) $this->content))) {
+            return [];
+        }
+
+        if (!is_array($parsedData) || !array_key_exists('name', $parsedData)) {
             throw new SystemException(sprintf('The content of the %s file is invalid: the name element is not found.', $this->fileName));
         }
 
