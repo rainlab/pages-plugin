@@ -47,7 +47,7 @@ class ChildPages extends ComponentBase
                 foreach ($this->childPages as $childPage) {
                     $viewBag = $childPage->viewBag;
                     $this->pages = array_merge($this->pages, [[
-                        'url'                => @$viewBag['url'],
+                        'url'                => $childPage->getTranslatableUrl() ?: @$viewBag['url'],
                         'title'              => @$viewBag['title'],
                         'page'               => $childPage,
                         'viewBag'            => $viewBag,

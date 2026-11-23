@@ -448,6 +448,10 @@ class Page extends ContentBase
             $parent = static::load($this->theme, $fileName);
         }
 
+        if ($parent) {
+            $this->shareSiteContext($parent);
+        }
+
         return $this->parentCache = $parent;
     }
 
@@ -469,11 +473,22 @@ class Page extends ContentBase
         foreach ($subtree as $fileName => $subPages) {
             $subPage = static::load($this->theme, $fileName);
             if ($subPage) {
+                $this->shareSiteContext($subPage);
                 $children[] = $subPage;
             }
         }
 
         return $this->childrenCache = $children;
+    }
+
+    /**
+     * shareSiteContext applies this page's site context, if any, to a related page.
+     */
+    protected function shareSiteContext(Page $page)
+    {
+        if ($this->appliedSite !== null) {
+            $page->applySiteContext($this->appliedSite);
+        }
     }
 
     /**
@@ -701,6 +716,11 @@ class Page extends ContentBase
     protected $appliedSiteLocale = null;
 
     /**
+     * @var \System\Models\SiteDefinition|null appliedSite is the site those overrides were applied for.
+     */
+    protected $appliedSite = null;
+
+    /**
      * applySiteContext overlays translated content for the active site's locale.
      *
      * Translated page content lives in a locale-suffixed mirror directory
@@ -726,6 +746,8 @@ class Page extends ContentBase
         if (!strlen($locale) || $locale === (string) $primary->hard_locale) {
             return;
         }
+
+        $this->appliedSite = $site;
 
         foreach (Site::getLocaleKeyChain($locale) as $localeKey) {
             if ($mirror = PageLocale::findLocale($localeKey, $this)) {

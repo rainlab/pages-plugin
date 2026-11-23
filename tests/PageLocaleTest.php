@@ -208,6 +208,72 @@ class PageLocaleTest extends PagesPluginTestCase
         }));
     }
 
+    public function testChildrenShareSiteContext()
+    {
+        $this->setUpMultisite();
+        $this->putTeamMirror();
+
+        $page = Page::load($this->theme, 'about');
+        $page->applySiteContext();
+
+        $children = $page->getChildren();
+
+        $this->assertCount(1, $children);
+        $this->assertEquals('Équipe', $children[0]->getViewBag()->property('title'));
+        $this->assertEquals('<p>Contenu équipe</p>', trim($children[0]->markup));
+    }
+
+    public function testParentSharesSiteContext()
+    {
+        $this->setUpMultisite();
+
+        $page = Page::load($this->theme, 'about-team');
+        $page->applySiteContext();
+
+        $this->assertEquals('À propos', $page->getParent()->getViewBag()->property('title'));
+    }
+
+    public function testRelativesStayUntranslatedWithoutSiteContext()
+    {
+        $this->setUpMultisite();
+        $this->putTeamMirror();
+
+        // A page loaded for editing never has the site context applied
+        $page = Page::load($this->theme, 'about');
+        $this->assertEquals('Team', $page->getChildren()[0]->getViewBag()->property('title'));
+
+        $child = Page::load($this->theme, 'about-team');
+        $this->assertEquals('About', $child->getParent()->getViewBag()->property('title'));
+    }
+
+    public function testChildPagesComponentListsTranslatedPages()
+    {
+        $this->setUpMultisite();
+        $this->putTeamMirror();
+
+        $page = Page::load($this->theme, 'index');
+        $page->applySiteContext();
+
+        // The index page has no subpages, so nest the translated page under it
+        (new \RainLab\Pages\Classes\PageList($this->theme))->updateStructure([
+            'index' => ['about' => [], 'about-team' => []],
+        ]);
+
+        $component = new class(null, []) extends \RainLab\Pages\Components\ChildPages {
+            public $staticPage;
+
+            public function findComponentByName($name)
+            {
+                return (object) ['pageObject' => $this->staticPage];
+            }
+        };
+        $component->staticPage = $page;
+        $component->onRun();
+
+        $this->assertEquals(['À propos', 'Équipe'], array_column($component->pages, 'title'));
+        $this->assertEquals(['/a-propos', '/about/team'], array_column($component->pages, 'url'));
+    }
+
     public function testLocaleValueMatchesBase()
     {
         $extension = new \RainLab\Pages\Classes\EditorExtension;
@@ -257,6 +323,17 @@ class PageLocaleTest extends PagesPluginTestCase
         File::put(
             $this->theme->getPath().'/content/static-pages-fr/about.htm',
             "##\n[viewBag]\ntitle = \"À propos\"\nlocaleUrl[fr] = \"/ancien\"\n==\n<p>Contenu à propos</p>\n"
+        );
+    }
+
+    /**
+     * putTeamMirror writes a French mirror for the about-team subpage
+     */
+    protected function putTeamMirror()
+    {
+        File::put(
+            $this->theme->getPath().'/content/static-pages-fr/about-team.htm',
+            "##\n[viewBag]\ntitle = \"Équipe\"\n==\n<p>Contenu équipe</p>\n"
         );
     }
 
