@@ -109,6 +109,27 @@ abstract class PagesPluginTestCase extends PluginTestCase
     }
 
     /**
+     * createStaticPage saves a new page in a theme, named from its URL
+     */
+    protected function createStaticPage(Theme $theme, string $url, string $title = 'New Page'): Page
+    {
+        $page = Page::inTheme($theme);
+        $page->fill([
+            'settings' => [
+                'viewBag' => [
+                    'title' => $title,
+                    'url' => $url,
+                    'layout' => 'default',
+                ],
+            ],
+            'markup' => '<p>New page content</p>',
+        ]);
+        $page->save();
+
+        return $page;
+    }
+
+    /**
      * resetPluginCaches clears static caches held between requests
      */
     protected function resetPluginCaches()

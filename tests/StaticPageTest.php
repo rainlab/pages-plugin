@@ -206,6 +206,44 @@ class StaticPageTest extends PagesPluginTestCase
         $this->assertContains('new-page', $names);
     }
 
+    public function testCreatePageAvoidsTakenFileName()
+    {
+        // The URL differs from /about/team but slugs to the same file name
+        $page = $this->createStaticPage($this->theme, '/about-team');
+
+        $this->assertEquals('about-team-2.htm', $page->fileName);
+        $this->assertEquals('/about/team', Page::load($this->theme, 'about-team')->getViewBag()->property('url'));
+    }
+
+    public function testCreatePageAvoidsFileNameTakenInDatabase()
+    {
+        $this->enableDatabaseTemplates();
+
+        $first = $this->createStaticPage($this->theme, '/contact-us', 'Contact');
+        $this->assertEquals('contact-us.htm', $first->fileName);
+        $this->assertFileDoesNotExist($this->theme->getPath().'/content/static-pages/contact-us.htm');
+
+        $second = $this->createStaticPage($this->theme, '/contact/us', 'Contact Us');
+        $this->assertEquals('contact-us-2.htm', $second->fileName);
+
+        $this->assertEquals('Contact', Page::load($this->theme, 'contact-us')->getViewBag()->property('title'));
+        $this->assertEquals('Contact Us', Page::load($this->theme, 'contact-us-2')->getViewBag()->property('title'));
+    }
+
+    public function testCreatePageReusesFileNameOfDeletedPage()
+    {
+        $this->enableDatabaseTemplates();
+
+        // The database layer hides the deleted page, its file stays on disk
+        Page::load($this->theme, 'hidden-page')->delete();
+        $this->assertFileExists($this->theme->getPath().'/content/static-pages/hidden-page.htm');
+
+        $page = $this->createStaticPage($this->theme, '/hidden-page', 'Replacement');
+
+        $this->assertEquals('hidden-page.htm', $page->fileName);
+        $this->assertEquals('Replacement', Page::load($this->theme, 'hidden-page')->getViewBag()->property('title'));
+    }
+
     public function testRenameFileNameMovesFileAndMetaKey()
     {
         $page = Page::load($this->theme, 'about');

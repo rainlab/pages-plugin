@@ -2,7 +2,6 @@
 
 use Cms;
 use Site;
-use File;
 use Cache;
 use Event;
 use Config;
@@ -205,8 +204,6 @@ class Page extends ContentBase
      */
     protected function generateFilenameFromCode()
     {
-        $dir = rtrim($this->getFilePath(''), '/');
-
         $fileName = trim(str_slug(str_replace('/', '-', $this->getViewBag()->property('url')), '-'));
         if (strlen($fileName) > 200) {
             $fileName = substr($fileName, 0, 200);
@@ -219,12 +216,24 @@ class Page extends ContentBase
         $curName = trim($fileName).'.htm';
         $counter = 2;
 
-        while (File::exists($dir.'/'.$curName)) {
+        while ($this->isFileNameTaken($curName)) {
             $curName = $fileName.'-'.$counter.'.htm';
             $counter++;
         }
 
         return $curName;
+    }
+
+    /**
+     * isFileNameTaken checks every layer of the theme datasource for a page file.
+     * @param string $fileName
+     * @return bool
+     */
+    protected function isFileNameTaken($fileName)
+    {
+        [$baseName, $extension] = $this->getFileNameParts($fileName);
+
+        return $this->getDatasource()->hasTemplate($this->getObjectTypeDirName(), $baseName, $extension);
     }
 
     /**

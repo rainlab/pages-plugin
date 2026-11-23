@@ -130,4 +130,16 @@ class PageListChildThemeTest extends PagesPluginTestCase
         $this->assertContains('sidebar-page', $names);
         $this->assertContains('hidden-page', $names);
     }
+
+    public function testCreatePageAvoidsParentPageFileName()
+    {
+        // The URL differs from the parent's /sidebar-page but slugs to the same file name
+        $page = $this->createStaticPage($this->childTheme, '/sidebar/page', 'Child Page');
+
+        $this->assertEquals('sidebar-page-2.htm', $page->fileName);
+
+        // The parent's page is still reachable from the child theme
+        $inherited = Page::load($this->childTheme, 'sidebar-page');
+        $this->assertEquals('/sidebar-page', $inherited->getViewBag()->property('url'));
+    }
 }
