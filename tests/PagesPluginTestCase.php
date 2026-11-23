@@ -111,9 +111,10 @@ abstract class PagesPluginTestCase extends PluginTestCase
     /**
      * createStaticPage saves a new page in a theme, named from its URL
      */
-    protected function createStaticPage(Theme $theme, string $url, string $title = 'New Page'): Page
+    protected function createStaticPage(Theme $theme, string $url, string $title = 'New Page', ?string $parentFileName = null): Page
     {
         $page = Page::inTheme($theme);
+        $page->parentFileName = $parentFileName;
         $page->fill([
             'settings' => [
                 'viewBag' => [

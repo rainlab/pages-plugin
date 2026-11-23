@@ -482,10 +482,11 @@ trait HasStaticPageCrud
 
         $theme = $this->getEditTheme();
         $pageList = new \RainLab\Pages\Classes\PageList($theme);
+        $pageTree = $pageList->getPageTree(true);
 
         // Only persist filenames that are real pages, preserving the posted hierarchy.
         $valid = [];
-        foreach ($pageList->getPageTree(true) as $pageInfo) {
+        foreach ($pageTree as $pageInfo) {
             $this->collectValidPageNames($pageInfo, $valid);
         }
 
@@ -496,6 +497,11 @@ trait HasStaticPageCrud
         if (empty($clean) && !empty($valid)) {
             throw new SystemException('Refusing to write an empty page structure.');
         }
+
+        // A tree loaded before another editor added pages would otherwise drop them.
+        $posted = [];
+        $this->collectStructureNames($clean, $posted);
+        $clean = $this->restoreMissingPages($clean, $pageTree, $posted);
 
         $pageList->updateStructure($clean);
 
@@ -524,7 +530,7 @@ trait HasStaticPageCrud
         $result = [];
 
         foreach ($structure as $fileName => $children) {
-            if (!is_string($fileName) || !isset($valid[$fileName])) {
+            if (!isset($valid[$fileName])) {
                 continue;
             }
 
@@ -534,6 +540,55 @@ trait HasStaticPageCrud
         }
 
         return $result;
+    }
+
+    /**
+     * collectStructureNames gathers every page base filename from a nested structure.
+     */
+    protected function collectStructureNames(array $structure, array &$names): void
+    {
+        foreach ($structure as $fileName => $subpages) {
+            $names[$fileName] = true;
+            $this->collectStructureNames($subpages, $names);
+        }
+    }
+
+    /**
+     * restoreMissingPages re-adds pages the posted structure left out, under their current parent.
+     */
+    protected function restoreMissingPages(array $structure, array $pageTree, array $posted, ?string $parentName = null): array
+    {
+        foreach ($pageTree as $pageInfo) {
+            $fileName = $pageInfo->page->getBaseFileName();
+
+            if (!isset($posted[$fileName])) {
+                $structure = $this->addToPageStructure($structure, $fileName, $parentName);
+            }
+
+            $structure = $this->restoreMissingPages($structure, $pageInfo->subpages, $posted, $fileName);
+        }
+
+        return $structure;
+    }
+
+    /**
+     * addToPageStructure appends a page under the named parent, or at the top level.
+     */
+    protected function addToPageStructure(array $structure, string $fileName, ?string $parentName): array
+    {
+        if ($parentName === null) {
+            $structure[$fileName] = [];
+
+            return $structure;
+        }
+
+        foreach ($structure as $name => $subpages) {
+            $structure[$name] = (string) $name === $parentName
+                ? $subpages + [$fileName => []]
+                : $this->addToPageStructure($subpages, $fileName, $parentName);
+        }
+
+        return $structure;
     }
 
     /**
