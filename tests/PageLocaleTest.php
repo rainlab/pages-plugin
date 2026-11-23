@@ -116,20 +116,7 @@ class PageLocaleTest extends PagesPluginTestCase
         $settings = $opened['document']['settings'];
         $settings['url'] = '/a-propos-de-nous';
 
-        $this->swapPost([
-            'documentData' => [
-                'fileName' => 'about',
-                'markup' => $opened['document']['markup'],
-                'settings' => $settings
-            ],
-            'documentMetadata' => [
-                'path' => 'about',
-                'mtime' => $opened['metadata']['mtime'],
-                'type' => 'static-page'
-            ]
-        ]);
-
-        $this->invokeCommand('savePageDocument');
+        $this->savePageDocument('about', $opened, $settings);
 
         $page = Page::load($this->theme, 'about');
         $this->assertEquals(['fr' => '/a-propos-de-nous'], array_get($page->viewBag, 'localeUrl'));
@@ -141,6 +128,84 @@ class PageLocaleTest extends PagesPluginTestCase
 
         $page->applySiteContext();
         $this->assertEquals('/a-propos-de-nous', $page->getTranslatableUrl());
+    }
+
+    public function testClearingTranslationRemovesMirror()
+    {
+        $this->setUpMultisite();
+
+        $opened = $this->openPageDocument('index');
+        $settings = $opened['document']['settings'];
+
+        $this->savePageDocument('index', $opened, ['title' => 'Accueil'] + $settings);
+
+        $page = Page::load($this->theme, 'index');
+        $this->assertNotNull(PageLocale::findLocale('fr', $page));
+
+        // Matching the base title again leaves nothing translated
+        $this->savePageDocument('index', $this->openPageDocument('index'), $settings);
+
+        $this->assertNull(PageLocale::findLocale('fr', $page));
+        $this->assertFileDoesNotExist($this->theme->getPath().'/content/static-pages-fr/index.htm');
+    }
+
+    public function testClearingTranslationRemovesDatabaseMirror()
+    {
+        $this->enableDatabaseTemplates();
+        $this->setUpMultisite();
+
+        $opened = $this->openPageDocument('index');
+        $settings = $opened['document']['settings'];
+
+        $this->savePageDocument('index', $opened, ['title' => 'Accueil'] + $settings);
+
+        // The mirror is stored in the database layer, not on disk
+        $page = Page::load($this->theme, 'index');
+        $this->assertNotNull(PageLocale::findLocale('fr', $page));
+        $this->assertFileDoesNotExist($this->theme->getPath().'/content/static-pages-fr/index.htm');
+
+        $this->savePageDocument('index', $this->openPageDocument('index'), $settings);
+
+        $this->assertNull(PageLocale::findLocale('fr', $page));
+    }
+
+    public function testDeletingPageRemovesDatabaseMirror()
+    {
+        $this->enableDatabaseTemplates();
+        $this->setUpMultisite();
+
+        $opened = $this->openPageDocument('index');
+        $this->savePageDocument('index', $opened, ['title' => 'Accueil'] + $opened['document']['settings']);
+
+        $page = Page::load($this->theme, 'index');
+        $this->assertNotNull(PageLocale::findLocale('fr', $page));
+
+        $page->delete();
+
+        $this->assertNull(PageLocale::findLocale('fr', $page));
+    }
+
+    public function testRenamingPageMovesDatabaseMirror()
+    {
+        $this->enableDatabaseTemplates();
+        $this->setUpMultisite();
+
+        $opened = $this->openPageDocument('index');
+        $this->savePageDocument('index', $opened, ['title' => 'Accueil'] + $opened['document']['settings']);
+
+        $page = Page::load($this->theme, 'index');
+        $page->renameFileName('home.htm');
+        $page->save();
+
+        $mirror = PageLocale::findLocale('fr', $page);
+        $this->assertNotNull($mirror);
+        $this->assertEquals('home.htm', $mirror->fileName);
+        $this->assertEquals('Accueil', $mirror->getViewBag()->property('title'));
+
+        // Nothing is left under the previous file name
+        $this->assertNull(PageLocale::withLocale('fr', function() {
+            return PageLocale::load($this->theme, 'index.htm');
+        }));
     }
 
     public function testLocaleValueMatchesBase()
@@ -203,6 +268,27 @@ class PageLocaleTest extends PagesPluginTestCase
         $this->swapPost(['documentData' => ['type' => 'static-page', 'key' => $path]]);
 
         return $this->invokeCommand('openPageDocument');
+    }
+
+    /**
+     * savePageDocument saves an opened page through the editor with the given settings
+     */
+    protected function savePageDocument(string $path, array $opened, array $settings)
+    {
+        $this->swapPost([
+            'documentData' => [
+                'fileName' => $path,
+                'markup' => $opened['document']['markup'],
+                'settings' => $settings
+            ],
+            'documentMetadata' => [
+                'path' => $path,
+                'mtime' => $opened['metadata']['mtime'],
+                'type' => 'static-page'
+            ]
+        ]);
+
+        return $this->invokeCommand('savePageDocument');
     }
 
     /**

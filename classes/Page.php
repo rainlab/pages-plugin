@@ -321,28 +321,38 @@ class Page extends ContentBase
      */
     protected function renameLocaleMirrors($oldFileName, $newFileName)
     {
-        $pattern = $this->theme->getPath().'/content/static-pages-*/'.$oldFileName;
-
-        foreach (File::glob($pattern) ?: [] as $filePath) {
-            $newPath = dirname($filePath).'/'.$newFileName;
-            if (File::exists($newPath)) {
-                continue;
-            }
-
-            // Copy then delete rather than rename: a plain rename can fail on Windows
-            // while the source is briefly locked by another process. The delete is
-            // retried for the same reason.
-            File::copy($filePath, $newPath);
-
-            for ($attempt = 0; $attempt < 5; $attempt++) {
-                File::delete($filePath);
-                clearstatcache(true, $filePath);
-                if (!File::exists($filePath)) {
-                    break;
+        foreach ($this->listMirrorLocales($oldFileName) as $locale) {
+            PageLocale::withLocale($locale, function() use ($oldFileName, $newFileName) {
+                $mirror = PageLocale::load($this->theme, $oldFileName);
+                if (!$mirror || PageLocale::load($this->theme, $newFileName)) {
+                    return;
                 }
-                usleep(100000);
+
+                $mirror->fileName = $newFileName;
+                $mirror->save();
+            });
+        }
+    }
+
+    /**
+     * listMirrorLocales returns the locales holding a translated mirror of a page file.
+     * @param string $fileName
+     * @return array
+     */
+    protected function listMirrorLocales($fileName)
+    {
+        $locales = [];
+
+        foreach (ContentBase::inTheme($this->theme)->newQuery()->lists('fileName') as $contentFileName) {
+            if (
+                preg_match('#^static-pages-([^/]+)/(.+)$#', ltrim($contentFileName, '/'), $matches) &&
+                $matches[2] === $fileName
+            ) {
+                $locales[] = $matches[1];
             }
         }
+
+        return $locales;
     }
 
     /**
@@ -773,10 +783,12 @@ class Page extends ContentBase
      */
     protected function deleteLocaleMirrors()
     {
-        $pattern = $this->theme->getPath().'/content/static-pages-*/'.$this->fileName;
-
-        foreach (File::glob($pattern) ?: [] as $filePath) {
-            File::delete($filePath);
+        foreach ($this->listMirrorLocales($this->fileName) as $locale) {
+            PageLocale::withLocale($locale, function() {
+                if ($mirror = PageLocale::load($this->theme, $this->fileName)) {
+                    $mirror->delete();
+                }
+            });
         }
     }
 

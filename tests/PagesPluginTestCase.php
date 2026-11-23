@@ -9,6 +9,7 @@ use RainLab\Pages\Classes\Router;
 use RainLab\Pages\Classes\PageList;
 use RainLab\Pages\Classes\EditorExtension;
 use RainLab\Pages\Controllers\Index;
+use October\Rain\Halcyon\Datasource\DbDatasource;
 
 /**
  * PagesPluginTestCase is the base class for the plugin test suite. It activates
@@ -31,6 +32,11 @@ abstract class PagesPluginTestCase extends PluginTestCase
      * that failed part-way, which would wrongly delete unrecorded fixture files
      */
     protected $themeSnapshotComplete = false;
+
+    /**
+     * @var bool databaseTemplatesEnabled is set while the fixture theme uses the database layer
+     */
+    protected $databaseTemplatesEnabled = false;
 
     /**
      * setUp the test case
@@ -58,7 +64,48 @@ abstract class PagesPluginTestCase extends PluginTestCase
         $this->restoreThemeFiles();
         $this->resetPluginCaches();
 
+        if ($this->databaseTemplatesEnabled) {
+            $this->disableDatabaseTemplates();
+        }
+
         parent::tearDown();
+    }
+
+    /**
+     * enableDatabaseTemplates registers the fixture theme again with the database layer on top
+     */
+    protected function enableDatabaseTemplates(): void
+    {
+        $this->databaseTemplatesEnabled = true;
+
+        Config::set('cms.database_templates', true);
+        DbDatasource::clearCache('test', 'cms_theme_templates');
+        $this->forgetThemeDatasource();
+        $this->theme->registerHalcyonDatasource();
+    }
+
+    /**
+     * disableDatabaseTemplates restores the file-only datasource
+     */
+    protected function disableDatabaseTemplates(): void
+    {
+        $this->databaseTemplatesEnabled = false;
+
+        DbDatasource::clearCache('test', 'cms_theme_templates');
+        $this->forgetThemeDatasource();
+        Config::set('cms.database_templates', false);
+    }
+
+    /**
+     * forgetThemeDatasource drops the fixture theme datasource so it registers again with the current config
+     */
+    protected function forgetThemeDatasource(): void
+    {
+        $resolver = App::make('halcyon');
+        $property = new ReflectionProperty($resolver, 'datasources');
+        $datasources = $property->getValue($resolver);
+        unset($datasources['test']);
+        $property->setValue($resolver, $datasources);
     }
 
     /**

@@ -2,7 +2,6 @@
 
 use Cms;
 use Site;
-use File;
 use Event;
 use Config;
 use SystemException;
@@ -333,7 +332,7 @@ trait HasStaticPageCrud
         if (empty($settings) && !strlen(trim($markup)) && empty($placeholders)) {
             if ($mirror) {
                 PageLocale::withLocale($locale, function() use ($mirror) {
-                    File::delete($mirror->getFilePath());
+                    $mirror->delete();
                 });
 
                 Event::fire('cms.template.delete', [$controller, $mirror]);

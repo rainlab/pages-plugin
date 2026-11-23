@@ -92,4 +92,19 @@ class PageLocale extends Page
     protected function removeFromMeta()
     {
     }
+
+    /**
+     * getChildren is empty for mirrors, so deleting one never cascades.
+     */
+    public function getChildren()
+    {
+        return [];
+    }
+
+    /**
+     * deleteLocaleMirrors is disabled for mirrors.
+     */
+    protected function deleteLocaleMirrors()
+    {
+    }
 }

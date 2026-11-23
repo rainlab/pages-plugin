@@ -1,6 +1,5 @@
 <?php
 
-use Cms\Classes\Theme;
 use RainLab\Pages\Classes\Page;
 use RainLab\Pages\Classes\PageList;
 use October\Rain\Halcyon\Datasource\DbDatasource;
@@ -24,10 +23,7 @@ class PageListDatabaseTemplatesTest extends PagesPluginTestCase
     {
         parent::setUp();
 
-        Config::set('cms.database_templates', true);
-        DbDatasource::clearCache('test', 'cms_theme_templates');
-        $this->forgetRegisteredDatasource('test');
-        $this->theme->registerHalcyonDatasource();
+        $this->enableDatabaseTemplates();
 
         $this->structureFilePath = $this->theme->getPath().'/meta/static-pages.yaml';
 
@@ -41,18 +37,6 @@ class PageListDatabaseTemplatesTest extends PagesPluginTestCase
                 'hidden-page' => [],
             ],
         ]));
-    }
-
-    /**
-     * tearDown restores the file-only datasource
-     */
-    public function tearDown(): void
-    {
-        DbDatasource::clearCache('test', 'cms_theme_templates');
-        $this->forgetRegisteredDatasource('test');
-        Config::set('cms.database_templates', false);
-
-        parent::tearDown();
     }
 
     public function testPageTreeReadsDatabaseStructure()
@@ -88,17 +72,5 @@ class PageListDatabaseTemplatesTest extends PagesPluginTestCase
 
         // Writes land in the database layer, leaving the file untouched.
         $this->assertEquals($fileContents, File::get($this->structureFilePath));
-    }
-
-    /**
-     * forgetRegisteredDatasource drops a theme datasource so it registers again with the current config
-     */
-    protected function forgetRegisteredDatasource(string $name): void
-    {
-        $resolver = App::make('halcyon');
-        $property = new ReflectionProperty($resolver, 'datasources');
-        $datasources = $property->getValue($resolver);
-        unset($datasources[$name]);
-        $property->setValue($resolver, $datasources);
     }
 }
