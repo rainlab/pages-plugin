@@ -62,14 +62,15 @@ trait HasMenuCrud
 
         $settings = (array) array_get($documentData, 'settings', []);
         $items = array_get($documentData, 'items', []);
-        $items = is_array($items) ? $this->normalizeItems($items) : [];
+        $items = is_array($items) ? $items : [];
 
         // With a non-primary-locale site selected, posted title/url values are
         // stored as per-item locale translations and the base values are kept.
         if (strlen($code) && ($locale = $this->getEditLocale())) {
-            $originalItems = (array) array_get($menu->attributes, 'items', []);
-            $items = $this->localizeItemData($items, $originalItems, $locale);
+            $items = $this->localizeItemData($items, $locale);
         }
+
+        $items = $this->normalizeItems($items);
 
         $menu->fill([
             'name' => (string) array_get($settings, 'name'),
@@ -135,6 +136,13 @@ trait HasMenuCrud
         foreach ($items as &$item) {
             $localeFields = (array) array_get($item, 'viewBag.locale.'.$locale, []);
 
+            // Base values travel with the item so the save restores them wherever it moves.
+            $item['_base'] = [
+                'title' => (string) array_get($item, 'title'),
+                'url' => (string) array_get($item, 'url'),
+                'isHidden' => array_get($item, 'viewBag.isHidden') ?: '0'
+            ];
+
             foreach (['title', 'url'] as $fieldName) {
                 $value = array_get($localeFields, $fieldName);
                 if ($value !== null && $value !== '' && array_key_exists($fieldName, $item)) {
@@ -158,29 +166,29 @@ trait HasMenuCrud
 
     /**
      * localizeItemData stores the posted title/url values and the hidden flag as
-     * locale overrides and restores the base values from the menu on disk. The
+     * locale overrides and restores the base values carried by each item. The
      * url is only translated for url-type items. Values matching the base are
      * not stored, following the Translatable convention: no override means the
      * item inherits the base value, so base edits keep propagating.
      */
-    protected function localizeItemData(array $postedItems, array $originalItems, string $locale): array
+    protected function localizeItemData(array $postedItems, string $locale): array
     {
-        foreach ($postedItems as $index => &$item) {
-            $original = (array) ($originalItems[$index] ?? []);
-            $localeData = (array) array_get($original, 'viewBag.locale', []);
+        foreach ($postedItems as &$item) {
+            $original = array_get($item, '_base');
+            $localeData = (array) array_get($item, 'viewBag.locale', []);
 
             foreach (['title', 'url'] as $fieldName) {
-                $value = array_get($item, $fieldName);
-                if ($value === null) {
+                // Restore the base value; for items new to this locale session the
+                // posted value becomes the base value too.
+                if (!is_array($original)) {
                     continue;
                 }
 
-                // Restore the base value; for items new to this locale session the
-                // posted value becomes the base value too.
-                $originalValue = array_get($original, $fieldName, $value);
+                $value = (string) array_get($item, $fieldName);
+                $originalValue = (string) array_get($original, $fieldName);
                 array_set($item, $fieldName, $originalValue);
 
-                if ((string) $value !== (string) $originalValue) {
+                if (strlen($value) && $value !== $originalValue) {
                     $localeData[$locale][$fieldName] = $value;
                 }
                 else {
@@ -192,7 +200,7 @@ trait HasMenuCrud
             // so unchanged items keep inheriting the base state.
             $hidden = array_get($item, 'viewBag.isHidden');
             if ($hidden !== null) {
-                $originalHidden = array_get($original, 'viewBag.isHidden', '0');
+                $originalHidden = array_get((array) $original, 'isHidden') ?: '0';
                 array_set($item, 'viewBag.isHidden', $originalHidden);
 
                 if ((bool) $hidden !== (bool) $originalHidden) {
@@ -225,11 +233,7 @@ trait HasMenuCrud
             }
 
             if (!empty($item['items']) && is_array($item['items'])) {
-                $item['items'] = $this->localizeItemData(
-                    $item['items'],
-                    (array) array_get($original, 'items', []),
-                    $locale
-                );
+                $item['items'] = $this->localizeItemData($item['items'], $locale);
             }
         }
 
@@ -237,11 +241,13 @@ trait HasMenuCrud
     }
 
     /**
-     * normalizeItems recursively coerces boolean flags to the string format menus store.
+     * normalizeItems recursively coerces boolean flags to the string format menus store and drops editor-only keys.
      */
     protected function normalizeItems(array $items): array
     {
         foreach ($items as &$item) {
+            unset($item['_base']);
+
             foreach (['nesting', 'replace'] as $flag) {
                 if (array_key_exists($flag, $item)) {
                     $item[$flag] = (!$item[$flag] || $item[$flag] === '0') ? '0' : '1';
