@@ -283,11 +283,32 @@ class PageLocaleTest extends PagesPluginTestCase
         // Whitespace differences are ignored, including richeditor reserialization
         $this->assertTrue($method->invoke($extension, "Line\r\nTwo\n", "Line\nTwo"));
         $this->assertTrue($method->invoke($extension, "<h3>Hi</h3>\n<p>There</p>", '<h3>Hi</h3><p>There</p>'));
+        $this->assertTrue($method->invoke($extension, "<p>\n    Hello\n    there\n</p>", '<p>Hello there</p>'));
+        $this->assertTrue($method->invoke($extension, "Hello  there ", 'Hello there'));
         $this->assertTrue($method->invoke($extension, '', null));
         $this->assertTrue($method->invoke($extension, ['a' => '1'], ['a' => '1']));
 
         $this->assertFalse($method->invoke($extension, 'Bonjour', 'Hello'));
         $this->assertFalse($method->invoke($extension, ['a' => '1'], ['a' => '2']));
+
+        // A space added or removed inside the text is a translation
+        $this->assertFalse($method->invoke($extension, 'Website', 'Web site'));
+        $this->assertFalse($method->invoke($extension, '<p>Website</p>', '<p>Web site</p>'));
+    }
+
+    public function testLocaleSaveKeepsTranslationDifferingOnlyBySpaces()
+    {
+        $this->setUpMultisite();
+
+        $opened = $this->openPageDocument('sidebar-page');
+        $settings = $opened['document']['settings'];
+        $this->assertEquals('Sidebar Page', $settings['title']);
+
+        $this->savePageDocument('sidebar-page', $opened, ['title' => 'SidebarPage'] + $settings);
+
+        $mirror = PageLocale::findLocale('fr', Page::load($this->theme, 'sidebar-page'));
+        $this->assertNotNull($mirror);
+        $this->assertEquals('SidebarPage', $mirror->getViewBag()->property('title'));
     }
 
     public function testCleanSyntaxFieldDataKeepsGroupKeys()

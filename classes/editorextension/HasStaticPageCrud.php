@@ -389,10 +389,8 @@ trait HasStaticPageCrud
     }
 
     /**
-     * localeValueMatchesBase determines whether a posted locale value matches the
-     * base value. Whitespace is ignored entirely - the rich editor reserializes
-     * markup with different spacing between tags, and a value differing from the
-     * base only in whitespace is not a translation worth storing.
+     * localeValueMatchesBase compares a posted locale value to the base, ignoring line
+     * breaks, repeated spaces and the spacing around tags that the rich editor rewrites.
      */
     protected function localeValueMatchesBase($value, $base): bool
     {
@@ -401,7 +399,9 @@ trait HasStaticPageCrud
         }
 
         $normalize = function($text) {
-            return preg_replace('/\s+/', '', (string) $text);
+            $text = preg_replace('/\s+/', ' ', (string) $text);
+
+            return trim(str_replace(['> ', ' <'], ['>', '<'], $text));
         };
 
         return $normalize($value) === $normalize($base);
