@@ -285,13 +285,19 @@ class PageList
     }
 
     /**
-     * readThemeStructure reads a single theme's own meta/static-pages.yaml, bypassing the
-     * layered datasource so each layer's structure can be merged explicitly.
+     * readThemeStructure reads a single theme layer's page hierarchy so the layers can be merged explicitly.
      * @param \Cms\Classes\Theme $theme
      * @return array
      */
     protected function readThemeStructure($theme)
     {
+        // The active theme reads through its datasource so the database layer is honored.
+        if ($theme === $this->theme) {
+            $config = Meta::load($theme, 'static-pages.yaml');
+
+            return (array) ($config?->attributes['static-pages'] ?? []);
+        }
+
         $path = $theme->getPath().'/meta/static-pages.yaml';
 
         if (!File::exists($path)) {
