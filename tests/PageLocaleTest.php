@@ -78,6 +78,71 @@ class PageLocaleTest extends PagesPluginTestCase
         $this->assertEquals('Barre latérale', trim(array_get($page->placeholders, 'sidebar')));
     }
 
+    public function testApplyLocaleMirrorKeepsBaseLocaleUrls()
+    {
+        $this->putStaleLocaleUrlMirror();
+
+        $page = Page::load($this->theme, 'about');
+        $mirror = PageLocale::findLocale('fr', $page);
+
+        $method = new ReflectionMethod($page, 'applyLocaleMirror');
+        $method->setAccessible(true);
+        $method->invoke($page, $mirror);
+
+        // The translated URLs always come from the base page
+        $this->assertEquals('À propos', $page->getViewBag()->property('title'));
+        $this->assertEquals(['fr' => '/a-propos'], array_get($page->viewBag, 'localeUrl'));
+    }
+
+    public function testOpenLocaleDocumentKeepsBaseLocaleUrls()
+    {
+        $this->setUpMultisite();
+        $this->putStaleLocaleUrlMirror();
+
+        $opened = $this->openPageDocument('about');
+
+        $this->assertEquals('À propos', array_get($opened, 'document.settings.title'));
+        $this->assertEquals('/a-propos', array_get($opened, 'document.settings.url'));
+        $this->assertEquals(['fr' => '/a-propos'], array_get($opened, 'document.settings.localeUrl'));
+    }
+
+    public function testLocaleSaveKeepsTranslatedUrlsInBasePage()
+    {
+        $this->setUpMultisite();
+
+        $opened = $this->openPageDocument('about');
+
+        // The editor posts back every setting it received, translated URLs included
+        $settings = $opened['document']['settings'];
+        $settings['url'] = '/a-propos-de-nous';
+
+        $this->swapPost([
+            'documentData' => [
+                'fileName' => 'about',
+                'markup' => $opened['document']['markup'],
+                'settings' => $settings
+            ],
+            'documentMetadata' => [
+                'path' => 'about',
+                'mtime' => $opened['metadata']['mtime'],
+                'type' => 'static-page'
+            ]
+        ]);
+
+        $this->invokeCommand('savePageDocument');
+
+        $page = Page::load($this->theme, 'about');
+        $this->assertEquals(['fr' => '/a-propos-de-nous'], array_get($page->viewBag, 'localeUrl'));
+
+        // The mirror keeps its translation without a copy of the translated URLs
+        $mirror = PageLocale::findLocale('fr', $page);
+        $this->assertEquals('À propos', $mirror->getViewBag()->property('title'));
+        $this->assertNull($mirror->getViewBag()->property('localeUrl'));
+
+        $page->applySiteContext();
+        $this->assertEquals('/a-propos-de-nous', $page->getTranslatableUrl());
+    }
+
     public function testLocaleValueMatchesBase()
     {
         $extension = new \RainLab\Pages\Classes\EditorExtension;
@@ -117,5 +182,55 @@ class PageLocaleTest extends PagesPluginTestCase
                 ['title' => 'Two', '_group' => 'spacer'],
             ],
         ], $result);
+    }
+
+    /**
+     * putStaleLocaleUrlMirror writes a French mirror carrying its own copy of the translated URLs
+     */
+    protected function putStaleLocaleUrlMirror()
+    {
+        File::put(
+            $this->theme->getPath().'/content/static-pages-fr/about.htm',
+            "##\n[viewBag]\ntitle = \"À propos\"\nlocaleUrl[fr] = \"/ancien\"\n==\n<p>Contenu à propos</p>\n"
+        );
+    }
+
+    /**
+     * openPageDocument opens a page in the editor for the selected site
+     */
+    protected function openPageDocument(string $path): array
+    {
+        $this->swapPost(['documentData' => ['type' => 'static-page', 'key' => $path]]);
+
+        return $this->invokeCommand('openPageDocument');
+    }
+
+    /**
+     * setUpMultisite installs a two-site fixture with a French secondary site active
+     */
+    protected function setUpMultisite()
+    {
+        $this->setUpSites([
+            [
+                'id' => 1,
+                'name' => 'Primary',
+                'code' => 'primary',
+                'locale' => 'en',
+                'is_primary' => true,
+                'is_enabled' => true,
+                'is_enabled_edit' => true
+            ],
+            [
+                'id' => 2,
+                'name' => 'French',
+                'code' => 'french',
+                'locale' => 'fr',
+                'is_primary' => false,
+                'is_enabled' => true,
+                'is_enabled_edit' => true
+            ]
+        ]);
+
+        Config::set('system.active_site', 2);
     }
 }

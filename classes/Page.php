@@ -727,7 +727,7 @@ class Page extends ContentBase
         // structural - the URL is resolved via getTranslatableUrl and the layout
         // always comes from the base page.
         foreach ((array) $mirror->getViewBag()->getProperties() as $name => $value) {
-            if (in_array($name, ['url', 'layout']) || $value === null || $value === '') {
+            if (in_array($name, ['url', 'layout', 'localeUrl']) || $value === null || $value === '') {
                 continue;
             }
 

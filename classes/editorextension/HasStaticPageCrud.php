@@ -113,7 +113,7 @@ trait HasStaticPageCrud
 
         // Mirror view bag values (title, syntax field data) override the base
         foreach ((array) $mirror->getViewBag()->getProperties() as $name => $value) {
-            if (in_array($name, ['url', 'layout']) || $value === null || $value === '') {
+            if (in_array($name, ['url', 'layout', 'localeUrl']) || $value === null || $value === '') {
                 continue;
             }
 
@@ -297,7 +297,7 @@ trait HasStaticPageCrud
         }
 
         // Mirrors never store structural fields
-        unset($settings['url']);
+        unset($settings['url'], $settings['localeUrl']);
 
         // Following the Translatable convention, values matching the base are not
         // stored - the mirror holds only translated values, so base edits keep
