@@ -45,17 +45,70 @@ trait HasSyntaxFields
 
         $widget = $this->makeWidget(\Backend\Widgets\Form::class, $config);
 
-        $widget->bindEvent('form.extendFieldsBefore', function () use ($widget, $page, $tab) {
-            $this->addPageSyntaxFields($widget, $page, $tab);
+        $syntaxFieldNames = [];
+        $widget->bindEvent('form.extendFieldsBefore', function () use ($widget, $page, $tab, &$syntaxFieldNames) {
+            $syntaxFieldNames = $this->addPageSyntaxFields($widget, $page, $tab);
         });
 
         $widget->bindToController();
+
+        if ($tab !== null) {
+            $this->showExtensionFieldsForTab($widget, $syntaxFieldNames, $tab);
+        }
 
         return $this->syntaxFieldsWidget = $widget;
     }
 
     /**
-     * addPageSyntaxFields injects the layout syntax fields into the form widget.
+     * showExtensionFieldsForTab keeps the fields that form extensions added for the given
+     * editor tab, below the syntax fields and without a tab strip, and removes the others.
+     */
+    protected function showExtensionFieldsForTab($formWidget, array $syntaxFieldNames, $tab)
+    {
+        $sections = $formWidget->getTabs();
+
+        foreach ($formWidget->getFields() as $fieldName => $field) {
+            if (in_array($fieldName, $syntaxFieldNames)) {
+                continue;
+            }
+
+            if ((trim((string) $field->tab) ?: "Fields") !== $tab) {
+                $formWidget->removeField($fieldName);
+                continue;
+            }
+
+            $sections->primary->removeField($fieldName);
+            $sections->secondary->removeField($fieldName);
+            $sections->outside->addField($fieldName, $field);
+        }
+    }
+
+    /**
+     * listExtensionFieldTabs returns the editor tab names of the fields that form extensions
+     * add to a page, where fields without a tab belong to the "Fields" group.
+     */
+    public function listExtensionFieldTabs($page): array
+    {
+        $config = $this->makeConfig(['fields' => []]);
+        $config->model = $page;
+        $config->alias = 'pagesSyntaxTabs';
+        $config->arrayName = 'syntaxFields';
+        $config->context = $page->exists ? 'update' : 'create';
+
+        $widget = $this->makeWidget(\Backend\Widgets\Form::class, $config);
+        $widget->bindToController();
+
+        $tabs = [];
+        foreach ($widget->getFields() as $field) {
+            $tabs[] = trim((string) $field->tab) ?: "Fields";
+        }
+
+        return array_values(array_unique($tabs));
+    }
+
+    /**
+     * addPageSyntaxFields injects the layout syntax fields into the form widget and returns
+     * the names of the fields it added.
      *
      * When $tab is provided, only fields whose config tab matches are added (fields without
      * a tab belong to the "Fields" group).
@@ -63,6 +116,7 @@ trait HasSyntaxFields
     protected function addPageSyntaxFields($formWidget, $page, $tab = null)
     {
         $fields = $page->listLayoutSyntaxFields();
+        $fieldNames = [];
 
         foreach ($fields as $fieldCode => $fieldConfig) {
             if ($fieldConfig['type'] === 'fileupload') {
@@ -89,7 +143,10 @@ trait HasSyntaxFields
             unset($fieldConfig['tab']);
 
             $formWidget->addFields(['viewBag[' . $fieldCode . ']' => $fieldConfig]);
+            $fieldNames[] = 'viewBag[' . $fieldCode . ']';
         }
+
+        return $fieldNames;
     }
 
     /**

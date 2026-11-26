@@ -33,3 +33,35 @@ Linking to the current page, if the component name is `staticPage`:
 ```twig
 {{ staticPage.page.baseFileName|staticPage }}
 ```
+
+## Custom Page Form Fields
+
+Plugins can add their own fields to the static page editor with the `backend.form.extendFields` event. The values are stored in the page view bag, so the field names use the `viewBag[...]` format.
+
+```php
+Event::listen('backend.form.extendFields', function ($widget) {
+    if (
+        !$widget->getController() instanceof \RainLab\Pages\Controllers\Index ||
+        !$widget->model instanceof \RainLab\Pages\Classes\Page ||
+        $widget->isNested
+    ) {
+        return;
+    }
+
+    $widget->addTabFields([
+        'viewBag[revision_at]' => [
+            'tab' => 'Revision',
+            'label' => 'Revised at',
+            'type' => 'datepicker'
+        ]
+    ]);
+});
+```
+
+Each tab name becomes a tab in the page editor, next to the content and [syntax field](./syntax-fields.md) tabs. A field that names the same tab as a syntax field is shown below it, and a field without a tab is placed in the **Fields** tab. The tabs appear after the page has been saved for the first time.
+
+The value can then be accessed in Twig as a page variable, the same way as a syntax field.
+
+```twig
+{{ revision_at }}
+```

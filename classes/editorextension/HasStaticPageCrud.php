@@ -31,7 +31,7 @@ trait HasStaticPageCrud
         // When the backend site picker selects a non-primary locale, overlay the
         // translated mirror (content/static-pages-{locale}/) so the editor shows
         // and saves that locale's content.
-        $document = $this->pageToDocumentArray($page);
+        $document = $this->pageToDocumentArray($controller, $page);
         $metadata = $this->pageMetadata($page);
 
         if ($locale = $this->getEditLocale()) {
@@ -220,7 +220,7 @@ trait HasStaticPageCrud
             'metadata' => $this->pageMetadata($page),
             'previewUrl' => $this->pagePreviewUrl(array_get($page->viewBag, 'url')),
             'placeholderInfo' => $this->getPlaceholderInfo($page),
-            'syntaxFieldGroups' => $this->getSyntaxFieldGroups($page),
+            'syntaxFieldGroups' => $this->getSyntaxFieldGroups($controller, $page),
             'hasContentField' => $this->pageHasContentField($page)
         ];
     }
@@ -383,7 +383,7 @@ trait HasStaticPageCrud
             'metadata' => $result,
             'previewUrl' => $this->pagePreviewUrl($previewUrl),
             'placeholderInfo' => $this->getPlaceholderInfo($page),
-            'syntaxFieldGroups' => $this->getSyntaxFieldGroups($page),
+            'syntaxFieldGroups' => $this->getSyntaxFieldGroups($controller, $page),
             'hasContentField' => $this->pageHasContentField($page)
         ];
     }
@@ -594,7 +594,7 @@ trait HasStaticPageCrud
     /**
      * pageToDocumentArray flattens a page into the client document shape.
      */
-    protected function pageToDocumentArray(StaticPage $page): array
+    protected function pageToDocumentArray($controller, StaticPage $page): array
     {
         $viewBag = (array) $page->getViewBag()->getProperties();
 
@@ -603,7 +603,7 @@ trait HasStaticPageCrud
             'markup' => $page->markup,
             'placeholders' => $this->getPlaceholderData($page),
             'placeholderInfo' => $this->getPlaceholderInfo($page),
-            'syntaxFieldGroups' => $this->getSyntaxFieldGroups($page),
+            'syntaxFieldGroups' => $this->getSyntaxFieldGroups($controller, $page),
             'settings' => $viewBag
         ] + $viewBag;
     }
@@ -611,18 +611,23 @@ trait HasStaticPageCrud
     /**
      * getSyntaxFieldGroups returns the layout syntax fields grouped into editor tabs.
      * Each distinct field `tab` becomes one content tab; fields without a tab fall back
-     * to a single "Fields" group.
+     * to a single "Fields" group. Fields added by form extensions follow in their own tabs.
      */
-    protected function getSyntaxFieldGroups(StaticPage $page): array
+    protected function getSyntaxFieldGroups($controller, StaticPage $page): array
     {
-        $groups = [];
+        $tabs = [];
 
         foreach ($page->listLayoutSyntaxFields() as $fieldCode => $fieldConfig) {
             if (($fieldConfig['type'] ?? null) === 'fileupload') {
                 continue;
             }
 
-            $tab = trim((string) ($fieldConfig['tab'] ?? '')) ?: "Fields";
+            $tabs[] = trim((string) ($fieldConfig['tab'] ?? '')) ?: "Fields";
+        }
+
+        $groups = [];
+
+        foreach (array_merge($tabs, $controller->listExtensionFieldTabs($page)) as $tab) {
             $key = 'syntax:'.md5($tab);
 
             if (!isset($groups[$key])) {
