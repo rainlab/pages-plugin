@@ -142,4 +142,255 @@ class PageListChildThemeTest extends PagesPluginTestCase
         $inherited = Page::load($this->childTheme, 'sidebar-page');
         $this->assertEquals('/sidebar-page', $inherited->getViewBag()->property('url'));
     }
+
+    public function testChildStructureDecidesPageOrder()
+    {
+        $structure = [
+            'child-only' => [],
+            'sidebar-page' => [],
+            'about' => [
+                'about-team' => [],
+            ],
+            'index' => [],
+            'hidden-page' => [],
+        ];
+
+        $this->putChildStructure($structure);
+
+        $this->assertSame($structure, $this->readChildTree());
+    }
+
+    public function testParentOnlyPageFollowsItsParentSibling()
+    {
+        // index and hidden-page are listed by the parent theme only
+        $this->putChildStructure([
+            'child-only' => [],
+            'sidebar-page' => [],
+            'about' => [
+                'about-team' => [],
+            ],
+        ]);
+
+        $this->assertSame([
+            'index' => [],
+            'child-only' => [],
+            'sidebar-page' => [],
+            'about' => [
+                'about-team' => [],
+            ],
+            'hidden-page' => [],
+        ], $this->readChildTree());
+    }
+
+    public function testParentOnlySubpageStaysUnderMovedParent()
+    {
+        // about-team is listed by the parent theme only, under about
+        $this->putChildStructure([
+            'index' => [
+                'about' => [],
+            ],
+            'hidden-page' => [],
+            'sidebar-page' => [],
+            'child-only' => [],
+        ]);
+
+        $this->assertSame([
+            'index' => [
+                'about' => [
+                    'about-team' => [],
+                ],
+            ],
+            'hidden-page' => [],
+            'sidebar-page' => [],
+            'child-only' => [],
+        ], $this->readChildTree());
+    }
+
+    public function testPageNestedByChildIsListedOnce()
+    {
+        $structure = [
+            'index' => [],
+            'about' => [
+                'about-team' => [],
+                'sidebar-page' => [],
+            ],
+            'hidden-page' => [],
+            'child-only' => [],
+        ];
+
+        $this->putChildStructure($structure);
+
+        $this->assertSame($structure, $this->readChildTree());
+    }
+
+    public function testPageMovedToTopLevelByChildIsListedOnce()
+    {
+        $structure = [
+            'index' => [],
+            'about' => [],
+            'about-team' => [],
+            'hidden-page' => [],
+            'sidebar-page' => [],
+            'child-only' => [],
+        ];
+
+        $this->putChildStructure($structure);
+
+        $this->assertSame($structure, $this->readChildTree());
+    }
+
+    public function testCreatePageKeepsChildOrder()
+    {
+        $this->putChildStructure([
+            'child-only' => [],
+            'sidebar-page' => [],
+            'about' => [
+                'about-team' => [],
+            ],
+            'index' => [],
+            'hidden-page' => [],
+        ]);
+
+        $this->createStaticPage($this->childTheme, '/contact');
+
+        $this->assertSame([
+            'child-only' => [],
+            'sidebar-page' => [],
+            'about' => [
+                'about-team' => [],
+            ],
+            'index' => [],
+            'hidden-page' => [],
+            'contact' => [],
+        ], $this->readChildTree());
+    }
+
+    public function testPageListedTwiceIsShownOnce()
+    {
+        // Earlier versions saved a re-nested page at both positions
+        $this->putChildStructure([
+            'index' => [],
+            'about' => [
+                'about-team' => [],
+                'sidebar-page' => [],
+            ],
+            'hidden-page' => [],
+            'sidebar-page' => [],
+            'child-only' => [],
+        ]);
+
+        $this->assertSame([
+            'index' => [],
+            'about' => [
+                'about-team' => [],
+                'sidebar-page' => [],
+            ],
+            'hidden-page' => [],
+            'child-only' => [],
+        ], $this->readChildTree());
+    }
+
+    public function testPageListedTwiceKeepsChildPositionOverParentPosition()
+    {
+        // The copy at the parent theme's position comes first in the file
+        $this->putChildStructure([
+            'index' => [],
+            'about' => [
+                'about-team' => [],
+            ],
+            'hidden-page' => [],
+            'sidebar-page' => [],
+            'child-only' => [
+                'about' => [],
+            ],
+        ]);
+
+        $this->assertSame([
+            'index' => [],
+            'hidden-page' => [],
+            'sidebar-page' => [],
+            'child-only' => [
+                'about' => [
+                    'about-team' => [],
+                ],
+            ],
+        ], $this->readChildTree());
+    }
+
+    public function testPageListedTwiceKeepsSubpagesOfBothPositions()
+    {
+        $this->putChildStructure([
+            'index' => [],
+            'about' => [
+                'about-team' => [],
+            ],
+            'hidden-page' => [
+                'about' => [
+                    'child-only' => [],
+                ],
+            ],
+            'sidebar-page' => [],
+        ]);
+
+        $this->assertSame([
+            'index' => [],
+            'hidden-page' => [
+                'about' => [
+                    'about-team' => [],
+                    'child-only' => [],
+                ],
+            ],
+            'sidebar-page' => [],
+        ], $this->readChildTree());
+    }
+
+    public function testPageListedInsideItselfStaysInTree()
+    {
+        $this->putChildStructure([
+            'index' => [],
+            'about' => [
+                'child-only' => [
+                    'about' => [],
+                ],
+            ],
+            'hidden-page' => [],
+            'sidebar-page' => [],
+        ]);
+
+        $this->assertSame([
+            'index' => [],
+            'about' => [
+                'about-team' => [],
+                'child-only' => [],
+            ],
+            'hidden-page' => [],
+            'sidebar-page' => [],
+        ], $this->readChildTree());
+    }
+
+    /**
+     * putChildStructure saves a page hierarchy to the child theme
+     */
+    protected function putChildStructure(array $structure): void
+    {
+        (new PageList($this->childTheme))->updateStructure($structure);
+    }
+
+    /**
+     * readChildTree returns the child theme page tree as nested file names
+     */
+    protected function readChildTree(): array
+    {
+        $names = function($nodes) use (&$names) {
+            $result = [];
+
+            foreach ($nodes as $node) {
+                $result[$node->page->getBaseFileName()] = $names($node->subpages);
+            }
+
+            return $result;
+        };
+
+        return $names((new PageList($this->childTheme))->getPageTree(true));
+    }
 }

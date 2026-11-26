@@ -230,10 +230,10 @@ class PageList
      * getMergedStructure returns the page hierarchy merged across the theme layers, so a
      * child theme inherits the parent's structure and overlays its own changes on top.
      *
-     * Child wins: a page the child renames, re-nests or reorders is honored; pages defined
-     * only in the parent are appended at their original parent position; child-only pages
-     * are appended after. This keeps the tree consistent with the layered page files, where
-     * a child theme already sees (and can override) the parent's pages.
+     * Child wins: the child decides the order and nesting of every page it lists; a page
+     * defined only in the parent stays under its parent page, after the sibling it follows
+     * there. This keeps the tree consistent with the layered page files, where a child
+     * theme already sees (and can override) the parent's pages.
      * @return array
      */
     protected function getMergedStructure()
@@ -260,29 +260,107 @@ class PageList
     /**
      * mergeStructures overlays a child structure onto a base (parent) structure.
      *
-     * Keys present in the child replace the base at the same position (recursively), base-only
-     * keys are kept in place, and child-only keys are appended.
+     * The child decides the order and nesting of the pages it lists. A page listed only by
+     * the base is added under its base parent, after the sibling it follows there.
      * @param array $base
      * @param array $child
      * @return array
      */
     protected function mergeStructures(array $base, array $child)
     {
-        $result = [];
+        $inheritedParents = $ownParents = [];
+        $inherited = $this->listSubpageNames($base, $inheritedParents);
+        $own = $this->listSubpageNames($child, $ownParents, $inheritedParents);
 
-        foreach ($base as $fileName => $subpages) {
-            $result[$fileName] = array_key_exists($fileName, $child)
-                ? $this->mergeStructures(is_array($subpages) ? $subpages : [], is_array($child[$fileName]) ? $child[$fileName] : [])
-                : $subpages;
-        }
+        return $this->mergeSubpages('', $own, $inherited, $ownParents);
+    }
 
-        foreach ($child as $fileName => $subpages) {
-            if (!array_key_exists($fileName, $result)) {
-                $result[$fileName] = $subpages;
+    /**
+     * mergeSubpages builds one level of the merged structure, the top level has an empty name.
+     * @param string $parentName
+     * @param array $own
+     * @param array $inherited
+     * @param array $placed
+     * @return array
+     */
+    protected function mergeSubpages($parentName, array $own, array $inherited, array $placed)
+    {
+        $names = $own[$parentName] ?? [];
+        $position = 0;
+
+        foreach ($inherited[$parentName] ?? [] as $name) {
+            $found = array_search($name, $names, true);
+
+            if ($found !== false) {
+                $position = $found + 1;
+            }
+            elseif (!isset($placed[$name])) {
+                array_splice($names, $position++, 0, [$name]);
             }
         }
 
+        $result = [];
+
+        foreach ($names as $name) {
+            $result[$name] = $this->mergeSubpages($name, $own, $inherited, $placed);
+        }
+
         return $result;
+    }
+
+    /**
+     * listSubpageNames returns the subpage names of each page in a structure, with the top
+     * level under an empty name, and records the parent name of each page.
+     *
+     * A page listed more than once keeps its first position, unless that is its base
+     * position and a later one is not.
+     * @param array $structure
+     * @param array $parents
+     * @param array $baseParents
+     * @param string $parentName
+     * @param array $lists
+     * @return array
+     */
+    protected function listSubpageNames(array $structure, array &$parents, array $baseParents = [], $parentName = '', array &$lists = [])
+    {
+        foreach ($structure as $name => $subpages) {
+            $name = (string) $name;
+            $listedUnder = $parents[$name] ?? null;
+
+            $isMoved = $listedUnder !== null
+                && $listedUnder !== $parentName
+                && $listedUnder === ($baseParents[$name] ?? null)
+                && !$this->isPageNestedUnder($parentName, $name, $parents);
+
+            if ($isMoved) {
+                array_splice($lists[$listedUnder], array_search($name, $lists[$listedUnder], true), 1);
+            }
+
+            if ($name !== '' && ($listedUnder === null || $isMoved)) {
+                $parents[$name] = $parentName;
+                $lists[$parentName][] = $name;
+            }
+
+            $this->listSubpageNames(is_array($subpages) ? $subpages : [], $parents, $baseParents, $name, $lists);
+        }
+
+        return $lists;
+    }
+
+    /**
+     * isPageNestedUnder checks if a page is the given ancestor, or sits anywhere below it.
+     * @param string $name
+     * @param string $ancestorName
+     * @param array $parents
+     * @return bool
+     */
+    protected function isPageNestedUnder($name, $ancestorName, array $parents)
+    {
+        while ($name !== '' && $name !== $ancestorName) {
+            $name = $parents[$name] ?? '';
+        }
+
+        return $name !== '';
     }
 
     /**
