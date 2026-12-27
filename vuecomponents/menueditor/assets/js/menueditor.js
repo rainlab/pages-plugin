@@ -528,9 +528,16 @@ export default {
                     const typeInput = form.querySelector('[name="menuItem[type]"]');
                     if (typeInput && typeInput.value !== type) {
                         typeInput.value = type;
-                        // Update the select2 display without firing regular change
+                        // Update the dropdown's display without firing regular change
                         // handlers, the type cascade would clear the selection made here.
-                        if (window.jQuery) {
+                        const customSelect = window.oc && oc.fetchControl ? oc.fetchControl(typeInput, 'custom-select') : null;
+
+                        // Custom select control (v5)
+                        if (customSelect && customSelect.refresh) {
+                            customSelect.refresh();
+                        }
+                        // Global Select2 (v1-4)
+                        else if (window.jQuery) {
                             window.jQuery(typeInput).trigger('change.select2');
                         }
                     }
